@@ -51,7 +51,7 @@ model Dress {
   items       BookingItem[]
 }
 
-/// status: BOOKED (จองแล้ว) | PICKED_UP (รับชุดแล้ว) | RETURNED (คืนแล้ว) | CANCELLED (ยกเลิก)
+/// status: PENDING (ลูกค้าจองผ่านหน้าเว็บ รอร้านยืนยัน) | BOOKED (จองแล้ว) | PICKED_UP (รับชุดแล้ว) | RETURNED (คืนแล้ว) | CANCELLED (ยกเลิก)
 model Booking {
   id            Int           @id @default(autoincrement())
   bookingNo     String        @unique
@@ -66,14 +66,20 @@ model Booking {
   discount      Int           @default(0)
   total         Int
   status        String        @default("BOOKED")
-  receivedById  Int // ผู้รับ order
-  receivedBy    Staff         @relation(fields: [receivedById], references: [id])
+  source        String        @default("STAFF") // STAFF (พนักงานลงให้) | ONLINE (ลูกค้าจองเองผ่านหน้าเว็บ)
+  receivedById  Int? // ผู้รับ order (จองออนไลน์ = ว่างจนกว่าพนักงานจะยืนยัน)
+  receivedBy    Staff?        @relation(fields: [receivedById], references: [id])
+  /// จองออนไลน์: สลิปโอนเงินที่ลูกค้าแนบมา และยอดที่ต้องโอนตอนจอง (เต็มยอด ค่าเช่า+มัดจำ)
+  /// ยังไม่นับเป็นรายรับ จนกว่าพนักงานกดยืนยันการจอง ระบบจึงสร้าง Payment ให้
+  slipUrl       String?
+  slipAmount    Int?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   items         BookingItem[]
   payments      Payment[]
 
   @@index([pickupDate, returnDate])
+  @@index([status])
 }
 
 model BookingItem {

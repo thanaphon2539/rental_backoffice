@@ -31,7 +31,7 @@ let DashboardController = class DashboardController {
         const todayD = parseDateOnly(today);
         const fromD = parseDateOnly(f, 'from');
         const toD = parseDateOnly(t, 'to');
-        const [pickupsToday, returnsToday, overdueReturns, missedPickups, upcoming, bookingsInRange, payments, dressCount] = await Promise.all([
+        const [pickupsToday, returnsToday, overdueReturns, missedPickups, upcoming, pending, bookingsInRange, payments, dressCount] = await Promise.all([
             this.prisma.booking.findMany({ where: { pickupDate: todayD, status: 'BOOKED' }, select: bookingBrief }),
             this.prisma.booking.findMany({ where: { returnDate: todayD, status: 'PICKED_UP' }, select: bookingBrief }),
             this.prisma.booking.findMany({ where: { returnDate: { lt: todayD }, status: 'PICKED_UP' }, select: bookingBrief, orderBy: { returnDate: 'asc' } }),
@@ -41,6 +41,7 @@ let DashboardController = class DashboardController {
                 select: bookingBrief,
                 orderBy: { pickupDate: 'asc' },
             }),
+            this.prisma.booking.findMany({ where: { status: 'PENDING' }, select: bookingBrief, orderBy: { pickupDate: 'asc' } }),
             this.prisma.booking.findMany({
                 where: { createdAt: shopDayRange(f, t) },
                 include: {
@@ -58,17 +59,18 @@ let DashboardController = class DashboardController {
             where: { booking: { status: { in: ACTIVE_BOOKING_STATUSES }, pickupDate: { lte: todayD }, returnDate: { gte: todayD } } },
         });
         const valid = bookingsInRange.filter((b) => b.status !== 'CANCELLED');
-        const statusCount = { BOOKED: 0, PICKED_UP: 0, RETURNED: 0, CANCELLED: 0 };
+        const statusCount = { PENDING: 0, BOOKED: 0, PICKED_UP: 0, RETURNED: 0, CANCELLED: 0 };
         for (const b of bookingsInRange)
             statusCount[b.status] = (statusCount[b.status] ?? 0) + 1;
         const catMap = new Map();
         const dressMap = new Map();
         const staffMap = new Map();
         for (const b of valid) {
-            const st = staffMap.get(b.receivedBy.id) ?? { name: b.receivedBy.name, count: 0, total: 0 };
+            const key = b.receivedBy?.id ?? 0;
+            const st = staffMap.get(key) ?? { name: b.receivedBy?.name ?? 'จองออนไลน์ (รอยืนยัน)', count: 0, total: 0 };
             st.count++;
             st.total += b.total;
-            staffMap.set(b.receivedBy.id, st);
+            staffMap.set(key, st);
             for (const i of b.items) {
                 const c = catMap.get(i.dress.category.id) ?? { name: i.dress.category.name, count: 0, revenue: 0 };
                 c.count++;
@@ -108,6 +110,7 @@ let DashboardController = class DashboardController {
                 returnsToday: returnsToday.length,
                 overdueReturns: overdueReturns.length,
                 missedPickups: missedPickups.length,
+                pending: pending.length,
                 activeDresses: dressCount,
                 dressesBusyToday: busyToday,
             },
@@ -121,7 +124,7 @@ let DashboardController = class DashboardController {
                 topDresses: [...dressMap.values()].sort((a, b) => b.count - a.count).slice(0, 10),
                 byStaff: [...staffMap.values()].sort((a, b) => b.count - a.count),
             },
-            lists: { pickupsToday, returnsToday, overdueReturns, missedPickups, upcoming },
+            lists: { pending, pickupsToday, returnsToday, overdueReturns, missedPickups, upcoming },
         };
     }
 };

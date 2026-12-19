@@ -11,6 +11,7 @@ import { Button, ErrorBox, Modal, PageHeader, StatusBadge, useFetch } from "@/co
 import { PaymentForm } from "@/components/PaymentForm";
 
 const ACTIONS: Record<BookingStatus, { to: BookingStatus; label: string; variant: "success" | "warning" | "danger" }[]> = {
+  PENDING: [{ to: "BOOKED", label: "✓ ยืนยันการจอง", variant: "success" }, { to: "CANCELLED", label: "✕ ปฏิเสธการจอง", variant: "danger" }],
   BOOKED: [{ to: "PICKED_UP", label: "✓ ลูกค้ารับชุดแล้ว", variant: "success" }, { to: "CANCELLED", label: "ยกเลิกการจอง", variant: "danger" }],
   PICKED_UP: [{ to: "RETURNED", label: "✓ ลูกค้าคืนชุดแล้ว", variant: "success" }, { to: "BOOKED", label: "↩ ย้อนกลับเป็น จองแล้ว", variant: "warning" }],
   RETURNED: [{ to: "PICKED_UP", label: "↩ ย้อนกลับเป็น รับชุดแล้ว", variant: "warning" }],
@@ -27,7 +28,10 @@ export default function BookingDetailPage() {
   if (!b) return <div className="text-sm text-zinc-500">กำลังโหลด…</div>;
 
   async function setStatus(to: BookingStatus) {
-    if (!confirm(`เปลี่ยนสถานะเป็น "${STATUS_LABEL[to]}"?`)) return;
+    const question = b!.status === "PENDING" && to === "BOOKED" && b!.slipUrl
+      ? `ตรวจสลิปแล้ว ได้รับเงินโอน ${baht(b!.slipAmount ?? 0)} จริง?\nระบบจะบันทึกเป็นรายรับเงินโอน โดยคุณเป็นผู้รับเงิน`
+      : `เปลี่ยนสถานะเป็น "${STATUS_LABEL[to]}"?`;
+    if (!confirm(question)) return;
     setMsg(null);
     try {
       setData(await api<Booking>(`/bookings/${b!.id}/status`, { method: "PATCH", body: { status: to } }));
@@ -36,7 +40,7 @@ export default function BookingDetailPage() {
     }
   }
 
-  const editable = b.status === "BOOKED" || b.status === "PICKED_UP";
+  const editable = b.status === "PENDING" || b.status === "BOOKED" || b.status === "PICKED_UP";
   const depositHeld = Math.min(b.deposit, Math.max(0, b.received - b.total)) - b.refunded;
 
   return (
@@ -47,12 +51,29 @@ export default function BookingDetailPage() {
         {ACTIONS[b.status].map((a) => <Button key={a.to} variant={a.variant} onClick={() => setStatus(a.to)}>{a.label}</Button>)}
       </PageHeader>
       <ErrorBox error={msg} />
+      {b.status === "PENDING" && (
+        <div className="flex flex-wrap items-center gap-4 rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-800">
+          {b.slipUrl && (
+            <ImageViewer src={b.slipUrl} title={`สลิปจองออนไลน์ ${b.bookingNo} · ${baht(b.slipAmount ?? 0)}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={fileUrl(b.slipUrl)} alt="สลิปโอนเงิน" className="h-24 w-auto rounded border border-violet-200 bg-white object-contain" />
+            </ImageViewer>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">🌐 ลูกค้าจองผ่านหน้าเว็บ ชุดถูกกันไว้แล้ว</div>
+            {b.slipUrl
+              ? <div>ลูกค้าแจ้งโอนเต็มยอด <b>{baht(b.slipAmount ?? 0)}</b>: ตรวจสลิป (คลิกรูปเพื่อดูใหญ่) แล้วกด &quot;ยืนยันการจอง&quot; ระบบจะบันทึกเป็นรายรับเงินโอนให้ (คุณเป็นผู้รับ order และผู้รับเงิน)</div>
+              : <div>ไม่มีสลิป: ติดต่อลูกค้าก่อนยืนยัน</div>}
+            <div className="text-xs text-violet-600">ถ้าสลิปไม่ถูกต้องกด &quot;ปฏิเสธการจอง&quot; เพื่อปล่อยชุดให้คนอื่นจอง (ถ้าลูกค้าโอนมาแล้ว ต้องโอนคืนเอง)</div>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           <section className="card grid gap-4 sm:grid-cols-2">
             <Info label="ลูกค้า">{b.customerName}<div className="text-sm text-zinc-500">{b.customerPhone}</div></Info>
-            <Info label="ผู้รับ order">{b.receivedBy.name}<div className="text-sm text-zinc-500">เมื่อ {thDateTime(b.createdAt)}</div></Info>
+            <Info label="ผู้รับ order">{b.receivedBy?.name ?? "ยังไม่มี (รอยืนยัน)"}{b.source === "ONLINE" && <span className="ml-2 text-xs text-violet-700">🌐 จองออนไลน์</span>}<div className="text-sm text-zinc-500">เมื่อ {thDateTime(b.createdAt)}</div></Info>
             <Info label="วันที่มารับ">{thDate(b.pickupDate, true)}</Info>
             <Info label="วันที่คืน">{thDate(b.returnDate, true)} <span className="text-sm text-zinc-500">({b.rentalDays} วัน)</span></Info>
             {b.note && <div className="sm:col-span-2"><Info label="หมายเหตุ">{b.note}</Info></div>}

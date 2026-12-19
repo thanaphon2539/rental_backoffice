@@ -143,6 +143,9 @@ let BookingsController = class BookingsController {
         });
         return bookings.map(withBalance);
     }
+    async pendingCount() {
+        return { count: await this.prisma.booking.count({ where: { status: 'PENDING' } }) };
+    }
     async get(id) {
         const booking = await this.prisma.booking.findUnique({ where: { id }, include: bookingInclude });
         if (!booking)
@@ -166,7 +169,7 @@ let BookingsController = class BookingsController {
             }
             return tx.booking.update({
                 where: { id: created.id },
-                data: { bookingNo: `BK${data.booking.pickupDate.toISOString().slice(2, 10).replace(/-/g, '')}-${String(created.id).padStart(4, '0')}` },
+                data: { bookingNo: bookingNoFor(data.booking.pickupDate, created.id) },
                 include: bookingInclude,
             });
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
@@ -180,7 +183,7 @@ let BookingsController = class BookingsController {
             if (!ACTIVE_BOOKING_STATUSES.includes(existing.status)) {
                 throw new BadRequestException('แก้ไขได้เฉพาะการจองที่ยังไม่คืน/ไม่ยกเลิก');
             }
-            const data = await this.buildBookingData(tx, { ...dto, receivedById: dto.receivedById ?? existing.receivedById }, me, id);
+            const data = await this.buildBookingData(tx, { ...dto, receivedById: dto.receivedById ?? existing.receivedById ?? undefined }, me, id);
             await tx.bookingItem.deleteMany({ where: { bookingId: id } });
             return tx.booking.update({
                 where: { id },
@@ -190,7 +193,7 @@ let BookingsController = class BookingsController {
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
         return withBalance(booking);
     }
-    async setStatus(id, dto) {
+    async setStatus(id, dto, me) {
         const booking = await this.prisma.$transaction(async (tx) => {
             const existing = await tx.booking.findUnique({ where: { id }, include: { items: true } });
             if (!existing)
@@ -201,9 +204,15 @@ let BookingsController = class BookingsController {
                 throw new BadRequestException(`เปลี่ยนสถานะจาก ${existing.status} เป็น ${dto.status} ไม่ได้`);
             }
             if (!ACTIVE_BOOKING_STATUSES.includes(existing.status) && ACTIVE_BOOKING_STATUSES.includes(dto.status)) {
-                await this.assertNoConflict(tx, existing.items.map((i) => i.dressId), existing.pickupDate, existing.returnDate, id);
+                await assertNoConflict(tx, existing.items.map((i) => i.dressId), existing.pickupDate, existing.returnDate, id);
             }
-            return tx.booking.update({ where: { id }, data: { status: dto.status }, include: bookingInclude });
+            const receivedById = existing.receivedById ?? (dto.status === 'BOOKED' ? me.id : undefined);
+            if (existing.status === 'PENDING' && dto.status === 'BOOKED' && existing.slipUrl && existing.slipAmount) {
+                const amount = existing.slipAmount;
+                const type = amount <= existing.total ? 'RENTAL' : existing.total === 0 ? 'DEPOSIT' : 'RENTAL_DEPOSIT';
+                await recordPayment(tx, { bookingId: id, amount, method: 'TRANSFER', type, slipUrl: existing.slipUrl, note: 'โอนตอนจองออนไลน์', receivedById: me.id }, me);
+            }
+            return tx.booking.update({ where: { id }, data: { status: dto.status, receivedById }, include: bookingInclude });
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
         return withBalance(booking);
     }
@@ -221,7 +230,7 @@ let BookingsController = class BookingsController {
         const inactive = dresses.filter((d) => !d.active);
         if (inactive.length)
             throw new BadRequestException(`ชุดถูกปิดใช้งาน: ${inactive.map((d) => d.code).join(', ')}`);
-        await this.assertNoConflict(tx, dressIds, pickupDate, returnDate, excludeBookingId);
+        await assertNoConflict(tx, dressIds, pickupDate, returnDate, excludeBookingId);
         const receivedById = dto.receivedById ?? me.id;
         const receiver = await tx.staff.findUnique({ where: { id: receivedById } });
         if (!receiver || !receiver.active)
@@ -254,26 +263,6 @@ let BookingsController = class BookingsController {
             items,
         };
     }
-    async assertNoConflict(tx, dressIds, pickupDate, returnDate, excludeBookingId) {
-        const conflicts = await tx.bookingItem.findMany({
-            where: {
-                dressId: { in: dressIds },
-                booking: {
-                    status: { in: ACTIVE_BOOKING_STATUSES },
-                    pickupDate: { lte: returnDate },
-                    returnDate: { gte: pickupDate },
-                    ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
-                },
-            },
-            include: { dress: true, booking: true },
-        });
-        if (conflicts.length) {
-            const detail = conflicts
-                .map((c) => `${c.dress.code} (จองแล้วโดย ${c.booking.bookingNo} วันที่ ${formatDateOnly(c.booking.pickupDate)} ถึง ${formatDateOnly(c.booking.returnDate)})`)
-                .join(', ');
-            throw new ConflictException(`ชุดไม่ว่างในช่วงวันที่เลือก: ${detail}`);
-        }
-    }
 };
 __decorate([
     Get(),
@@ -285,6 +274,12 @@ __decorate([
     __metadata("design:paramtypes", [String, String, String, String]),
     __metadata("design:returntype", Promise)
 ], BookingsController.prototype, "list", null);
+__decorate([
+    Get('pending-count'),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", Promise)
+], BookingsController.prototype, "pendingCount", null);
 __decorate([
     Get(':id'),
     __param(0, Param('id', ParseIntPipe)),
@@ -313,8 +308,9 @@ __decorate([
     Patch(':id/status'),
     __param(0, Param('id', ParseIntPipe)),
     __param(1, Body()),
+    __param(2, CurrentUser()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, StatusDto]),
+    __metadata("design:paramtypes", [Number, StatusDto, Object]),
     __metadata("design:returntype", Promise)
 ], BookingsController.prototype, "setStatus", null);
 BookingsController = __decorate([
@@ -322,7 +318,33 @@ BookingsController = __decorate([
     __metadata("design:paramtypes", [PrismaService])
 ], BookingsController);
 export { BookingsController };
-function withBalance(b) {
+export function findConflicts(tx, dressIds, pickupDate, returnDate, excludeBookingId) {
+    return tx.bookingItem.findMany({
+        where: {
+            dressId: { in: dressIds },
+            booking: {
+                status: { in: ACTIVE_BOOKING_STATUSES },
+                pickupDate: { lte: returnDate },
+                returnDate: { gte: pickupDate },
+                ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
+            },
+        },
+        include: { dress: true, booking: true },
+    });
+}
+async function assertNoConflict(tx, dressIds, pickupDate, returnDate, excludeBookingId) {
+    const conflicts = await findConflicts(tx, dressIds, pickupDate, returnDate, excludeBookingId);
+    if (conflicts.length) {
+        const detail = conflicts
+            .map((c) => `${c.dress.code} (จองแล้วโดย ${c.booking.bookingNo} วันที่ ${formatDateOnly(c.booking.pickupDate)} ถึง ${formatDateOnly(c.booking.returnDate)})`)
+            .join(', ');
+        throw new ConflictException(`ชุดไม่ว่างในช่วงวันที่เลือก: ${detail}`);
+    }
+}
+export function bookingNoFor(pickupDate, id) {
+    return `BK${pickupDate.toISOString().slice(2, 10).replace(/-/g, '')}-${String(id).padStart(4, '0')}`;
+}
+export function withBalance(b) {
     const received = b.payments.filter((p) => p.type !== 'REFUND').reduce((s, p) => s + p.amount, 0);
     const refunded = b.payments.filter((p) => p.type === 'REFUND').reduce((s, p) => s + p.amount, 0);
     const due = b.total + b.deposit;

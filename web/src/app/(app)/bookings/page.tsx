@@ -7,7 +7,7 @@ import type { Booking, BookingStatus } from "@/lib/types";
 import { Button, Empty, ErrorBox, PageHeader, StatusBadge, useFetch } from "@/components/ui";
 
 export default function BookingsPage() {
-  const [status, setStatus] = useState("BOOKED,PICKED_UP");
+  const [status, setStatus] = useState("PENDING,BOOKED,PICKED_UP");
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -22,7 +22,7 @@ export default function BookingsPage() {
       <div className="mb-4 flex flex-wrap items-end gap-2">
         <input className="input max-w-64" placeholder="ค้นหา เลขที่ / ชื่อ / เบอร์ / รหัสชุด" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="input max-w-48" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="BOOKED,PICKED_UP">ยังไม่คืนชุด</option>
+          <option value="PENDING,BOOKED,PICKED_UP">ยังไม่คืนชุด</option>
           {(Object.keys(STATUS_LABEL) as BookingStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
           <option value="">ทุกสถานะ</option>
         </select>
@@ -48,7 +48,7 @@ export default function BookingsPage() {
                 <td className="td text-right tabular-nums">{baht(b.due)}</td>
                 <td className={`td text-right tabular-nums ${b.balance > 0 && b.status !== "CANCELLED" ? "font-semibold text-red-600" : "text-zinc-400"}`}>{baht(b.balance)}</td>
                 <td className="td"><StatusBadge status={b.status} /></td>
-                <td className="td">{b.receivedBy.name}</td>
+                <td className="td">{b.receivedBy?.name ?? <span className="text-violet-700">🌐 จองออนไลน์</span>}</td>
               </tr>
             ))}
           </tbody>

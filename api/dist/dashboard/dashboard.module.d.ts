@@ -11,6 +11,7 @@ export declare class DashboardController {
             returnsToday: number;
             overdueReturns: number;
             missedPickups: number;
+            pending: number;
             activeDresses: number;
             dressesBusyToday: number;
         };
@@ -65,6 +66,21 @@ export declare class DashboardController {
             }[];
         };
         lists: {
+            pending: {
+                id: number;
+                items: {
+                    dress: {
+                        name: string;
+                        code: string;
+                    };
+                }[];
+                bookingNo: string;
+                customerName: string;
+                customerPhone: string | null;
+                pickupDate: Date;
+                returnDate: Date;
+                status: string;
+            }[];
             pickupsToday: {
                 id: number;
                 items: {

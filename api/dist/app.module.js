@@ -15,6 +15,7 @@ import { BookingsModule } from './bookings/bookings.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { UploadsModule } from './uploads/uploads.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
+import { PublicModule } from './public/public.module.js';
 let AppModule = class AppModule {
 };
 AppModule = __decorate([
@@ -30,6 +31,7 @@ AppModule = __decorate([
             PaymentsModule,
             UploadsModule,
             DashboardModule,
+            PublicModule,
         ],
     })
 ], AppModule);

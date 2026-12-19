@@ -74,9 +74,9 @@ export declare function recordPayment(tx: Prisma.TransactionClient, dto: Payment
     bookingId: number | null;
     note: string | null;
     receivedById: number;
+    slipUrl: string | null;
     amount: number;
     method: string;
-    slipUrl: string | null;
     cashReceived: number | null;
     change: number | null;
     paidAt: Date;
@@ -135,9 +135,9 @@ export declare class PaymentsController {
             bookingId: number | null;
             note: string | null;
             receivedById: number;
+            slipUrl: string | null;
             amount: number;
             method: string;
-            slipUrl: string | null;
             cashReceived: number | null;
             change: number | null;
             paidAt: Date;
@@ -160,9 +160,9 @@ export declare class PaymentsController {
         bookingId: number | null;
         note: string | null;
         receivedById: number;
+        slipUrl: string | null;
         amount: number;
         method: string;
-        slipUrl: string | null;
         cashReceived: number | null;
         change: number | null;
         paidAt: Date;

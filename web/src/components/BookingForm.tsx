@@ -27,7 +27,7 @@ export function BookingForm({ booking, initial }: { booking?: Booking; initial?:
   const [note, setNote] = useState(booking?.note ?? "");
   const [pickupDate, setPickupDate] = useState(booking ? dateOnly(booking.pickupDate) : initial?.pickup ?? today());
   const [returnDate, setReturnDate] = useState(booking ? dateOnly(booking.returnDate) : addDays(initial?.pickup ?? today(), 1));
-  const [receivedByChoice, setReceivedById] = useState<number | null>(booking?.receivedBy.id ?? null);
+  const [receivedByChoice, setReceivedById] = useState<number | null>(booking?.receivedBy?.id ?? null);
   const receivedById = receivedByChoice ?? me.id;
   const [items, setItems] = useState<Item[]>(() => {
     if (!booking) return initial?.dressId ? [{ dressId: initial.dressId, price: null }] : [];

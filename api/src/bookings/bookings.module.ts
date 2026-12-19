@@ -53,7 +53,7 @@ const bookingInclude = {
   payments: { include: { receivedBy: { select: { id: true, name: true } } }, orderBy: { paidAt: 'asc' } },
 } satisfies Prisma.BookingInclude;
 
-type Tx = Prisma.TransactionClient;
+export type Tx = Prisma.TransactionClient;
 
 @Controller('bookings')
 export class BookingsController {
@@ -89,6 +89,12 @@ export class BookingsController {
     return bookings.map(withBalance);
   }
 
+  /** จำนวนการจองจากหน้าเว็บที่รอยืนยัน (ใช้แสดง badge ที่เมนู) */
+  @Get('pending-count')
+  async pendingCount() {
+    return { count: await this.prisma.booking.count({ where: { status: 'PENDING' } }) };
+  }
+
   @Get(':id')
   async get(@Param('id', ParseIntPipe) id: number) {
     const booking = await this.prisma.booking.findUnique({ where: { id }, include: bookingInclude });
@@ -116,7 +122,7 @@ export class BookingsController {
         }
         return tx.booking.update({
           where: { id: created.id },
-          data: { bookingNo: `BK${data.booking.pickupDate.toISOString().slice(2, 10).replace(/-/g, '')}-${String(created.id).padStart(4, '0')}` },
+          data: { bookingNo: bookingNoFor(data.booking.pickupDate, created.id) },
           include: bookingInclude,
         });
       },
@@ -135,7 +141,8 @@ export class BookingsController {
         if (!ACTIVE_BOOKING_STATUSES.includes(existing.status)) {
           throw new BadRequestException('แก้ไขได้เฉพาะการจองที่ยังไม่คืน/ไม่ยกเลิก');
         }
-        const data = await this.buildBookingData(tx, { ...dto, receivedById: dto.receivedById ?? existing.receivedById }, me, id);
+        // การจองออนไลน์ที่ยังไม่มีผู้รับ order: คนที่แก้ไขเป็นผู้รับ order
+        const data = await this.buildBookingData(tx, { ...dto, receivedById: dto.receivedById ?? existing.receivedById ?? undefined }, me, id);
         await tx.bookingItem.deleteMany({ where: { bookingId: id } });
         return tx.booking.update({
           where: { id },
@@ -149,7 +156,7 @@ export class BookingsController {
   }
 
   @Patch(':id/status')
-  async setStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: StatusDto) {
+  async setStatus(@Param('id', ParseIntPipe) id: number, @Body() dto: StatusDto, @CurrentUser() me: AuthUser) {
     const booking = await this.prisma.$transaction(
       async (tx) => {
         const existing = await tx.booking.findUnique({ where: { id }, include: { items: true } });
@@ -160,9 +167,17 @@ export class BookingsController {
         }
         // กลับมาเป็นสถานะที่ถือครองชุด (เช่น ยกเลิก -> จอง) ต้องเช็กว่าชุดยังว่าง
         if (!ACTIVE_BOOKING_STATUSES.includes(existing.status) && ACTIVE_BOOKING_STATUSES.includes(dto.status)) {
-          await this.assertNoConflict(tx, existing.items.map((i) => i.dressId), existing.pickupDate, existing.returnDate, id);
+          await assertNoConflict(tx, existing.items.map((i) => i.dressId), existing.pickupDate, existing.returnDate, id);
         }
-        return tx.booking.update({ where: { id }, data: { status: dto.status }, include: bookingInclude });
+        // ยืนยันการจองออนไลน์ (หรือกู้คืนการจองที่ยังไม่มีผู้รับ order): คนที่กดเป็นผู้รับ order
+        const receivedById = existing.receivedById ?? (dto.status === 'BOOKED' ? me.id : undefined);
+        // ยืนยันการจองออนไลน์ = ตรวจสลิปแล้ว: บันทึกเป็นรายรับเงินโอน (ผู้กดยืนยันเป็นผู้รับเงิน)
+        if (existing.status === 'PENDING' && dto.status === 'BOOKED' && existing.slipUrl && existing.slipAmount) {
+          const amount = existing.slipAmount;
+          const type = amount <= existing.total ? 'RENTAL' : existing.total === 0 ? 'DEPOSIT' : 'RENTAL_DEPOSIT';
+          await recordPayment(tx, { bookingId: id, amount, method: 'TRANSFER', type, slipUrl: existing.slipUrl, note: 'โอนตอนจองออนไลน์', receivedById: me.id }, me);
+        }
+        return tx.booking.update({ where: { id }, data: { status: dto.status, receivedById }, include: bookingInclude });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -182,7 +197,7 @@ export class BookingsController {
     const inactive = dresses.filter((d) => !d.active);
     if (inactive.length) throw new BadRequestException(`ชุดถูกปิดใช้งาน: ${inactive.map((d) => d.code).join(', ')}`);
 
-    await this.assertNoConflict(tx, dressIds, pickupDate, returnDate, excludeBookingId);
+    await assertNoConflict(tx, dressIds, pickupDate, returnDate, excludeBookingId);
 
     const receivedById = dto.receivedById ?? me.id;
     const receiver = await tx.staff.findUnique({ where: { id: receivedById } });
@@ -217,28 +232,38 @@ export class BookingsController {
       items,
     };
   }
+}
 
-  /** หัวใจของระบบ: ชุดเดียวกันจองทับช่วงวันกันไม่ได้ (นับรวมวันรับและวันคืน) */
-  private async assertNoConflict(tx: Tx, dressIds: number[], pickupDate: Date, returnDate: Date, excludeBookingId?: number) {
-    const conflicts = await tx.bookingItem.findMany({
-      where: {
-        dressId: { in: dressIds },
-        booking: {
-          status: { in: ACTIVE_BOOKING_STATUSES },
-          pickupDate: { lte: returnDate },
-          returnDate: { gte: pickupDate },
-          ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
-        },
+/** การจองที่ยังถือครองชุดเหล่านี้ และทับช่วงวันที่ [pickupDate, returnDate] (นับรวมวันรับและวันคืน) */
+export function findConflicts(tx: Tx | PrismaService, dressIds: number[], pickupDate: Date, returnDate: Date, excludeBookingId?: number) {
+  return tx.bookingItem.findMany({
+    where: {
+      dressId: { in: dressIds },
+      booking: {
+        status: { in: ACTIVE_BOOKING_STATUSES },
+        pickupDate: { lte: returnDate },
+        returnDate: { gte: pickupDate },
+        ...(excludeBookingId ? { id: { not: excludeBookingId } } : {}),
       },
-      include: { dress: true, booking: true },
-    });
-    if (conflicts.length) {
-      const detail = conflicts
-        .map((c) => `${c.dress.code} (จองแล้วโดย ${c.booking.bookingNo} วันที่ ${formatDateOnly(c.booking.pickupDate)} ถึง ${formatDateOnly(c.booking.returnDate)})`)
-        .join(', ');
-      throw new ConflictException(`ชุดไม่ว่างในช่วงวันที่เลือก: ${detail}`);
-    }
+    },
+    include: { dress: true, booking: true },
+  });
+}
+
+/** หัวใจของระบบ: ชุดเดียวกันจองทับช่วงวันกันไม่ได้ (นับรวมวันรับและวันคืน) */
+async function assertNoConflict(tx: Tx, dressIds: number[], pickupDate: Date, returnDate: Date, excludeBookingId?: number) {
+  const conflicts = await findConflicts(tx, dressIds, pickupDate, returnDate, excludeBookingId);
+  if (conflicts.length) {
+    const detail = conflicts
+      .map((c) => `${c.dress.code} (จองแล้วโดย ${c.booking.bookingNo} วันที่ ${formatDateOnly(c.booking.pickupDate)} ถึง ${formatDateOnly(c.booking.returnDate)})`)
+      .join(', ');
+    throw new ConflictException(`ชุดไม่ว่างในช่วงวันที่เลือก: ${detail}`);
   }
+}
+
+/** เลขที่การจอง เช่น BK261220-0042 */
+export function bookingNoFor(pickupDate: Date, id: number) {
+  return `BK${pickupDate.toISOString().slice(2, 10).replace(/-/g, '')}-${String(id).padStart(4, '0')}`;
 }
 
 /**
@@ -246,7 +271,7 @@ export class BookingsController {
  * received = เงินที่รับจากลูกค้าแล้ว, refunded = เงินที่คืนลูกค้า (เช่น คืนมัดจำ)
  * balance = ยอดค้างชำระ (ไม่นับการคืนมัดจำ), net = รายรับสุทธิจากการจองนี้
  */
-function withBalance<T extends { total: number; deposit: number; payments: { amount: number; type: string }[] }>(b: T) {
+export function withBalance<T extends { total: number; deposit: number; payments: { amount: number; type: string }[] }>(b: T) {
   const received = b.payments.filter((p) => p.type !== 'REFUND').reduce((s, p) => s + p.amount, 0);
   const refunded = b.payments.filter((p) => p.type === 'REFUND').reduce((s, p) => s + p.amount, 0);
   const due = b.total + b.deposit;

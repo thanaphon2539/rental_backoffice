@@ -27,9 +27,10 @@ export const diffDays = (a: string, b: string) =>
   Math.round((new Date(`${b}T00:00:00Z`).getTime() - new Date(`${a}T00:00:00Z`).getTime()) / 86400000);
 
 export const STATUS_LABEL: Record<BookingStatus, string> = {
-  BOOKED: "จองแล้ว", PICKED_UP: "รับชุดแล้ว", RETURNED: "คืนแล้ว", CANCELLED: "ยกเลิก",
+  PENDING: "รอยืนยัน", BOOKED: "จองแล้ว", PICKED_UP: "รับชุดแล้ว", RETURNED: "คืนแล้ว", CANCELLED: "ยกเลิก",
 };
 export const STATUS_STYLE: Record<BookingStatus, string> = {
+  PENDING: "bg-violet-50 text-violet-700 ring-violet-200",
   BOOKED: "bg-blue-50 text-blue-700 ring-blue-200",
   PICKED_UP: "bg-amber-50 text-amber-800 ring-amber-200",
   RETURNED: "bg-emerald-50 text-emerald-700 ring-emerald-200",

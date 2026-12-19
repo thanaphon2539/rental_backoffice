@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthUser } from '../auth/auth.decorators.js';
 import { PaymentInputDto } from '../payments/payments.module.js';
@@ -24,6 +25,7 @@ declare class UpdateBookingDto extends CreateBookingDto {
 declare class StatusDto {
     status: string;
 }
+export type Tx = Prisma.TransactionClient;
 export declare class BookingsController {
     private readonly prisma;
     constructor(prisma: PrismaService);
@@ -40,9 +42,9 @@ export declare class BookingsController {
             bookingId: number | null;
             note: string | null;
             receivedById: number;
+            slipUrl: string | null;
             amount: number;
             method: string;
-            slipUrl: string | null;
             cashReceived: number | null;
             change: number | null;
             paidAt: Date;
@@ -81,7 +83,7 @@ export declare class BookingsController {
         receivedBy: {
             id: number;
             name: string;
-        };
+        } | null;
     } & {
         id: number;
         createdAt: Date;
@@ -98,7 +100,10 @@ export declare class BookingsController {
         discount: number;
         total: number;
         status: string;
-        receivedById: number;
+        source: string;
+        receivedById: number | null;
+        slipUrl: string | null;
+        slipAmount: number | null;
     } & {
         due: number;
         received: number;
@@ -106,6 +111,9 @@ export declare class BookingsController {
         balance: number;
         net: number;
     })[]>;
+    pendingCount(): Promise<{
+        count: number;
+    }>;
     get(id: number): Promise<{
         payments: ({
             receivedBy: {
@@ -119,9 +127,9 @@ export declare class BookingsController {
             bookingId: number | null;
             note: string | null;
             receivedById: number;
+            slipUrl: string | null;
             amount: number;
             method: string;
-            slipUrl: string | null;
             cashReceived: number | null;
             change: number | null;
             paidAt: Date;
@@ -160,7 +168,7 @@ export declare class BookingsController {
         receivedBy: {
             id: number;
             name: string;
-        };
+        } | null;
     } & {
         id: number;
         createdAt: Date;
@@ -177,7 +185,10 @@ export declare class BookingsController {
         discount: number;
         total: number;
         status: string;
-        receivedById: number;
+        source: string;
+        receivedById: number | null;
+        slipUrl: string | null;
+        slipAmount: number | null;
     } & {
         due: number;
         received: number;
@@ -198,9 +209,9 @@ export declare class BookingsController {
             bookingId: number | null;
             note: string | null;
             receivedById: number;
+            slipUrl: string | null;
             amount: number;
             method: string;
-            slipUrl: string | null;
             cashReceived: number | null;
             change: number | null;
             paidAt: Date;
@@ -239,7 +250,7 @@ export declare class BookingsController {
         receivedBy: {
             id: number;
             name: string;
-        };
+        } | null;
     } & {
         id: number;
         createdAt: Date;
@@ -256,7 +267,10 @@ export declare class BookingsController {
         discount: number;
         total: number;
         status: string;
-        receivedById: number;
+        source: string;
+        receivedById: number | null;
+        slipUrl: string | null;
+        slipAmount: number | null;
     } & {
         due: number;
         received: number;
@@ -277,9 +291,9 @@ export declare class BookingsController {
             bookingId: number | null;
             note: string | null;
             receivedById: number;
+            slipUrl: string | null;
             amount: number;
             method: string;
-            slipUrl: string | null;
             cashReceived: number | null;
             change: number | null;
             paidAt: Date;
@@ -318,7 +332,7 @@ export declare class BookingsController {
         receivedBy: {
             id: number;
             name: string;
-        };
+        } | null;
     } & {
         id: number;
         createdAt: Date;
@@ -335,7 +349,10 @@ export declare class BookingsController {
         discount: number;
         total: number;
         status: string;
-        receivedById: number;
+        source: string;
+        receivedById: number | null;
+        slipUrl: string | null;
+        slipAmount: number | null;
     } & {
         due: number;
         received: number;
@@ -343,7 +360,7 @@ export declare class BookingsController {
         balance: number;
         net: number;
     }>;
-    setStatus(id: number, dto: StatusDto): Promise<{
+    setStatus(id: number, dto: StatusDto, me: AuthUser): Promise<{
         payments: ({
             receivedBy: {
                 id: number;
@@ -356,9 +373,9 @@ export declare class BookingsController {
             bookingId: number | null;
             note: string | null;
             receivedById: number;
+            slipUrl: string | null;
             amount: number;
             method: string;
-            slipUrl: string | null;
             cashReceived: number | null;
             change: number | null;
             paidAt: Date;
@@ -397,7 +414,7 @@ export declare class BookingsController {
         receivedBy: {
             id: number;
             name: string;
-        };
+        } | null;
     } & {
         id: number;
         createdAt: Date;
@@ -414,7 +431,10 @@ export declare class BookingsController {
         discount: number;
         total: number;
         status: string;
-        receivedById: number;
+        source: string;
+        receivedById: number | null;
+        slipUrl: string | null;
+        slipAmount: number | null;
     } & {
         due: number;
         received: number;
@@ -423,8 +443,67 @@ export declare class BookingsController {
         net: number;
     }>;
     private buildBookingData;
-    private assertNoConflict;
 }
+export declare function findConflicts(tx: Tx | PrismaService, dressIds: number[], pickupDate: Date, returnDate: Date, excludeBookingId?: number): Prisma.PrismaPromise<({
+    dress: {
+        id: number;
+        name: string;
+        active: boolean;
+        createdAt: Date;
+        categoryId: number;
+        code: string;
+        size: string | null;
+        color: string | null;
+        description: string | null;
+        imageUrl: string | null;
+        price1Day: number;
+        price2Days: number;
+        price3Days: number;
+        deposit: number;
+        updatedAt: Date;
+    };
+    booking: {
+        id: number;
+        createdAt: Date;
+        deposit: number;
+        updatedAt: Date;
+        bookingNo: string;
+        customerName: string;
+        customerPhone: string | null;
+        note: string | null;
+        pickupDate: Date;
+        returnDate: Date;
+        rentalDays: number;
+        subtotal: number;
+        discount: number;
+        total: number;
+        status: string;
+        source: string;
+        receivedById: number | null;
+        slipUrl: string | null;
+        slipAmount: number | null;
+    };
+} & {
+    id: number;
+    bookingId: number;
+    dressId: number;
+    price: number;
+})[]>;
+export declare function bookingNoFor(pickupDate: Date, id: number): string;
+export declare function withBalance<T extends {
+    total: number;
+    deposit: number;
+    payments: {
+        amount: number;
+        type: string;
+    }[];
+}>(b: T): T & {
+    due: number;
+    received: number;
+    refunded: number;
+    balance: number;
+    net: number;
+};
 export declare class BookingsModule {
 }
 export {};

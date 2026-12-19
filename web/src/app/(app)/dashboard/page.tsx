@@ -9,7 +9,7 @@ import { Button, ErrorBox, PageHeader, useFetch } from "@/components/ui";
 interface Brief { id: number; bookingNo: string; customerName: string; customerPhone?: string; pickupDate: string; returnDate: string; status: BookingStatus; items: { dress: { code: string; name: string } }[] }
 interface Dashboard {
   today: string; from: string; to: string;
-  cards: { pickupsToday: number; returnsToday: number; overdueReturns: number; missedPickups: number; activeDresses: number; dressesBusyToday: number };
+  cards: { pending: number; pickupsToday: number; returnsToday: number; overdueReturns: number; missedPickups: number; activeDresses: number; dressesBusyToday: number };
   range: {
     bookings: number; bookingValue: number; statusCount: Record<BookingStatus, number>; payments: PaymentSummary;
     daily: { date: string; income: number; refund: number; net: number; bookings: number }[];
@@ -17,7 +17,7 @@ interface Dashboard {
     topDresses: { code: string; name: string; count: number; revenue: number }[];
     byStaff: { name: string; count: number; total: number }[];
   };
-  lists: { pickupsToday: Brief[]; returnsToday: Brief[]; overdueReturns: Brief[]; missedPickups: Brief[]; upcoming: Brief[] };
+  lists: { pending: Brief[]; pickupsToday: Brief[]; returnsToday: Brief[]; overdueReturns: Brief[]; missedPickups: Brief[]; upcoming: Brief[] };
 }
 
 const SERIES = "#257de0"; // ซีรีส์เดียว: ฟ้า (validated palette slot 1)
@@ -48,6 +48,7 @@ export default function DashboardPage() {
           </section>
 
           <div className="grid gap-5 lg:grid-cols-2">
+            <BookingList title="🌐 จองออนไลน์ รอยืนยัน" items={d.lists.pending} date="pickupDate" alert tone="violet" />
             <BookingList title="⚠️ เกินกำหนดคืน" items={d.lists.overdueReturns} date="returnDate" alert />
             <BookingList title="⚠️ เลยวันนัดรับ" items={d.lists.missedPickups} date="pickupDate" alert />
             <BookingList title="นัดรับชุดวันนี้" items={d.lists.pickupsToday} date="pickupDate" />
@@ -104,10 +105,10 @@ function Card({ label, value, alert, small }: { label: string; value: React.Reac
   );
 }
 
-function BookingList({ title, items, date, alert }: { title: string; items: Brief[]; date: "pickupDate" | "returnDate"; alert?: boolean }) {
+function BookingList({ title, items, date, alert, tone }: { title: string; items: Brief[]; date: "pickupDate" | "returnDate"; alert?: boolean; tone?: "violet" }) {
   if (alert && items.length === 0) return null;
   return (
-    <section className="card p-0">
+    <section className={`card p-0 ${tone === "violet" ? "border-violet-300 ring-2 ring-violet-100" : ""}`}>
       <h3 className="border-b border-zinc-200 px-4 py-2.5 text-sm font-semibold">{title} <span className="text-zinc-400">({items.length})</span></h3>
       {items.length === 0 ? <div className="px-4 py-3 text-sm text-zinc-400">ไม่มี</div> : (
         <ul className="max-h-64 divide-y divide-zinc-100 overflow-y-auto">

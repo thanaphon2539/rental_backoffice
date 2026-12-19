@@ -17,6 +17,18 @@ import { extname } from 'node:path';
 import { diskStorage } from 'multer';
 export const UPLOAD_DIR = process.env.UPLOAD_DIR ?? 'uploads';
 const ALLOWED = ['.jpg', '.jpeg', '.png', '.webp', '.heic'];
+export const UPLOADED_IMAGE_PATH = /^\/uploads\/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|heic)$/;
+export const imageUploadOptions = {
+    storage: diskStorage({
+        destination: UPLOAD_DIR,
+        filename: (_req, file, cb) => cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
+    }),
+    limits: { fileSize: 8 * 1024 * 1024 },
+    fileFilter: (_req, file, cb) => {
+        const ok = file.mimetype.startsWith('image/') && ALLOWED.includes(extname(file.originalname).toLowerCase());
+        cb(ok ? null : new BadRequestException('อัปโหลดได้เฉพาะไฟล์รูป jpg / png / webp / heic'), ok);
+    },
+};
 let UploadsController = class UploadsController {
     upload(file) {
         if (!file)
@@ -26,17 +38,7 @@ let UploadsController = class UploadsController {
 };
 __decorate([
     Post(),
-    UseInterceptors(FileInterceptor('file', {
-        storage: diskStorage({
-            destination: UPLOAD_DIR,
-            filename: (_req, file, cb) => cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`),
-        }),
-        limits: { fileSize: 8 * 1024 * 1024 },
-        fileFilter: (_req, file, cb) => {
-            const ok = file.mimetype.startsWith('image/') && ALLOWED.includes(extname(file.originalname).toLowerCase());
-            cb(ok ? null : new BadRequestException('อัปโหลดได้เฉพาะไฟล์รูป jpg / png / webp / heic'), ok);
-        },
-    })),
+    UseInterceptors(FileInterceptor('file', imageUploadOptions)),
     __param(0, UploadedFile()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [Object]),

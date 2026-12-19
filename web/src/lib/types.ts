@@ -8,7 +8,7 @@ export interface Dress {
   price1Day: number; price2Days: number; price3Days: number; deposit: number; active: boolean;
   available?: boolean; conflicts?: BookingBrief[];
 }
-export type BookingStatus = "BOOKED" | "PICKED_UP" | "RETURNED" | "CANCELLED";
+export type BookingStatus = "PENDING" | "BOOKED" | "PICKED_UP" | "RETURNED" | "CANCELLED";
 export type PaymentMethod = "CASH" | "TRANSFER";
 export type PaymentType = "RENTAL" | "DEPOSIT" | "RENTAL_DEPOSIT" | "OTHER" | "REFUND";
 export interface Payment {
@@ -21,7 +21,12 @@ export interface Booking {
   id: number; bookingNo: string; customerName: string; customerPhone?: string | null; note?: string | null;
   pickupDate: string; returnDate: string; rentalDays: number;
   subtotal: number; deposit: number; discount: number; total: number; status: BookingStatus;
-  receivedBy: { id: number; name: string };
+  /** STAFF = พนักงานลงให้, ONLINE = ลูกค้าจองเองผ่านหน้าเว็บ */
+  source: "STAFF" | "ONLINE";
+  /** จองออนไลน์ที่ยังไม่ยืนยัน = null */
+  receivedBy: { id: number; name: string } | null;
+  /** จองออนไลน์: สลิปที่ลูกค้าแนบ และยอดที่โอน (บันทึกเป็นรายรับเมื่อกดยืนยันการจอง) */
+  slipUrl?: string | null; slipAmount?: number | null;
   items: { id: number; dressId: number; price: number; dress: Dress }[];
   payments: Payment[];
   due: number; received: number; refunded: number; balance: number; net: number;

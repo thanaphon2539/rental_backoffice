@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { logout } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { api, logout } from "@/lib/api";
 import { useUser } from "./auth";
 
 const NAV = [
@@ -20,6 +20,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const user = useUser();
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const pending = usePendingCount(path);
 
   const nav = (
     <nav className="flex flex-col gap-1">
@@ -34,6 +35,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
           >
             <span aria-hidden>{n.icon}</span>
             {n.label}
+            {n.href === "/bookings" && pending > 0 && (
+              <span className="ml-auto rounded-full bg-violet-600 px-1.5 text-xs font-semibold text-white" title="จองออนไลน์ รอยืนยัน">{pending}</span>
+            )}
           </Link>
         );
       })}
@@ -60,4 +64,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   );
+}
+
+/** จำนวนการจองออนไลน์ที่รอยืนยัน: โหลดใหม่ทุกครั้งที่เปลี่ยนหน้า และทุก 1 นาที */
+function usePendingCount(path: string) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () => api<{ count: number }>("/bookings/pending-count").then((r) => !cancelled && setCount(r.count)).catch(() => {});
+    load();
+    const t = setInterval(load, 60_000);
+    return () => { cancelled = true; clearInterval(t); };
+  }, [path]);
+  return count;
 }

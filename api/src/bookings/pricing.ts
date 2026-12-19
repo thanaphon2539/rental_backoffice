@@ -1,11 +1,15 @@
-/** สถานะที่ยัง "ถือครอง" ชุดอยู่ — ใช้ตรวจการจองซ้ำ (ยกเลิก/คืนแล้ว ไม่บล็อก) */
-export const ACTIVE_BOOKING_STATUSES = ['BOOKED', 'PICKED_UP'];
+/**
+ * สถานะที่ยัง "ถือครอง" ชุดอยู่ — ใช้ตรวจการจองซ้ำ (ยกเลิก/คืนแล้ว ไม่บล็อก)
+ * PENDING (ลูกค้าจองผ่านหน้าเว็บ รอร้านยืนยัน) กันชุดไว้ด้วย เพื่อไม่ให้ลูกค้า 2 คนจองช่วงเดียวกันได้
+ */
+export const ACTIVE_BOOKING_STATUSES = ['PENDING', 'BOOKED', 'PICKED_UP'];
 
-export const BOOKING_STATUSES = ['BOOKED', 'PICKED_UP', 'RETURNED', 'CANCELLED'] as const;
+export const BOOKING_STATUSES = ['PENDING', 'BOOKED', 'PICKED_UP', 'RETURNED', 'CANCELLED'] as const;
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
 
 /** การเปลี่ยนสถานะที่อนุญาต */
 export const STATUS_TRANSITIONS: Record<string, string[]> = {
+  PENDING: ['BOOKED', 'CANCELLED'], // ยืนยัน / ปฏิเสธ การจองจากหน้าเว็บ
   BOOKED: ['PICKED_UP', 'CANCELLED'],
   PICKED_UP: ['RETURNED', 'BOOKED'],
   RETURNED: ['PICKED_UP'],

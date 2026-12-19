@@ -16,7 +16,7 @@ export default function CalendarPage() {
   const [categoryId, setCategoryId] = useState("");
   const end = addDays(start, DAYS - 1);
   const { data: dresses, error } = useFetch<Dress[]>(`/dresses?active=true${categoryId ? `&categoryId=${categoryId}` : ""}`);
-  const { data: bookings } = useFetch<Booking[]>(`/bookings?status=BOOKED,PICKED_UP&from=${start}&to=${end}`);
+  const { data: bookings } = useFetch<Booking[]>(`/bookings?status=PENDING,BOOKED,PICKED_UP&from=${start}&to=${end}`);
   const { data: categories } = useFetch<Category[]>("/categories");
   const days = Array.from({ length: DAYS }, (_, i) => addDays(start, i));
   const t0 = today();
@@ -38,6 +38,7 @@ export default function CalendarPage() {
       </PageHeader>
       <ErrorBox error={error} />
       <div className="mb-3 flex gap-4 text-xs text-zinc-600">
+        <span className="flex items-center gap-1"><i className="inline-block h-3 w-3 rounded bg-violet-500" /> รอยืนยัน (จองออนไลน์)</span>
         <span className="flex items-center gap-1"><i className="inline-block h-3 w-3 rounded bg-blue-500" /> จองแล้ว</span>
         <span className="flex items-center gap-1"><i className="inline-block h-3 w-3 rounded bg-amber-500" /> รับชุดไปแล้ว</span>
         <span className="flex items-center gap-1"><i className="inline-block h-3 w-3 rounded border border-zinc-300 bg-white" /> ว่าง (คลิกเพื่อจอง)</span>
@@ -74,7 +75,7 @@ export default function CalendarPage() {
                   return (
                     <td key={day} className="border-b border-zinc-100 p-0.5" title={`${b.bookingNo} · ${b.customerName} (${thDate(b.pickupDate)} – ${thDate(b.returnDate)})`}>
                       <Link href={`/bookings/${b.id}`}
-                        className={`block h-8 truncate rounded px-1 leading-8 text-white ${b.status === "PICKED_UP" ? "bg-amber-500" : "bg-blue-500"}`}>
+                        className={`block h-8 truncate rounded px-1 leading-8 text-white ${b.status === "PICKED_UP" ? "bg-amber-500" : b.status === "PENDING" ? "bg-violet-500" : "bg-blue-500"}`}>
                         {first ? b.customerName : ""}
                       </Link>
                     </td>
