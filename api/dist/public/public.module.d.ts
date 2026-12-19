@@ -62,6 +62,7 @@ export declare class PublicController {
         accountNo: string;
         accountName: string;
         promptPay: string;
+        qrImage: string;
     };
     upload(file: Express.Multer.File | undefined, req: Request): {
         url: string;

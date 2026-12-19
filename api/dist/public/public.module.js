@@ -161,6 +161,7 @@ let PublicController = class PublicController {
             accountNo: process.env.SHOP_BANK_ACCOUNT_NO ?? '',
             accountName: process.env.SHOP_BANK_ACCOUNT_NAME ?? '',
             promptPay: process.env.SHOP_PROMPTPAY ?? '',
+            qrImage: process.env.SHOP_PAYMENT_QR ?? '',
         };
     }
     upload(file, req) {

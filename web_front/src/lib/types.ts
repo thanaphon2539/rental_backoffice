@@ -16,4 +16,4 @@ export interface PublicBooking {
   /** แนบสลิปแล้ว และยอดที่โอน (เต็มยอด) */
   slipAttached: boolean; paidAmount: number;
 }
-export interface ShopInfo { bankName: string; accountNo: string; accountName: string; promptPay: string }
+export interface ShopInfo { bankName: string; accountNo: string; accountName: string; promptPay: string; qrImage: string }

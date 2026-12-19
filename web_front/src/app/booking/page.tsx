@@ -161,7 +161,17 @@ export default function BookingPage() {
 
         <section className="card space-y-4">
           <h2 className="font-semibold">4. โอนเงินและแนบสลิป</h2>
-          <div className="rounded-xl bg-rose-50 p-4">
+          <div className="flex flex-col gap-4 rounded-xl bg-rose-50 p-4 sm:flex-row">
+            {shop?.qrImage && (
+              <div className="shrink-0 text-center sm:w-48">
+                <a href={shop.qrImage} target="_blank" rel="noreferrer" title="เปิดรูปใหญ่">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- รูปคงที่จาก public */}
+                  <img src={shop.qrImage} alt="QR พร้อมเพย์สำหรับโอนเงินให้ร้าน" className="mx-auto w-full max-w-56 rounded-lg shadow-sm" />
+                </a>
+                <a href={shop.qrImage} download="qr-โอนเงินร้านเช่าชุด.png" className="mt-2 inline-block text-xs font-medium text-rose-700 hover:underline">⬇ บันทึกรูป QR</a>
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
             <div className="text-sm text-zinc-600">โอนเต็มยอด (ค่าเช่า + มัดจำ)</div>
             <div className="text-2xl font-bold text-rose-700 tabular-nums">{days && selected.length ? baht(due) : "-"}</div>
             {shop && (shop.accountNo || shop.promptPay) ? (
@@ -179,9 +189,11 @@ export default function BookingPage() {
                 )}
                 {shop.promptPay && <div><dt className="inline text-zinc-500">พร้อมเพย์: </dt><dd className="inline font-mono font-semibold">{shop.promptPay}</dd></div>}
               </dl>
-            ) : (
+            ) : !shop?.qrImage && (
               <p className="mt-2 text-sm text-zinc-600">ติดต่อร้านเพื่อขอเลขบัญชีสำหรับโอน</p>
             )}
+            {shop?.qrImage && <p className="mt-3 text-xs text-zinc-500">📱 บนมือถือ: กด &quot;บันทึกรูป QR&quot; แล้วเปิดแอปธนาคาร เลือกสแกนจากรูปในเครื่อง</p>}
+            </div>
           </div>
 
           <div>

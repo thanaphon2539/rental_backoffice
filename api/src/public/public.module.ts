@@ -156,6 +156,8 @@ export class PublicController {
       accountNo: process.env.SHOP_BANK_ACCOUNT_NO ?? '',
       accountName: process.env.SHOP_BANK_ACCOUNT_NAME ?? '',
       promptPay: process.env.SHOP_PROMPTPAY ?? '',
+      /** รูป QR สแกนจ่าย: path ของไฟล์ใน web_front/public */
+      qrImage: process.env.SHOP_PAYMENT_QR ?? '',
     };
   }
 
