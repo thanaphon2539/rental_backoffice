@@ -1,0 +1,110 @@
+// ร้านเช่าชุด - database schema
+// PostgreSQL (dev: docker compose up -d db ที่โฟลเดอร์หลัก)
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// พนักงาน (ใช้ login และลงชื่อผู้รับ order / ผู้รับเงิน)
+model Staff {
+  id           Int       @id @default(autoincrement())
+  name         String
+  username     String    @unique
+  passwordHash String
+  role         String    @default("STAFF") // ADMIN | STAFF
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  bookings     Booking[]
+  payments     Payment[]
+}
+
+/// หมวดหมู่ชุด เช่น ชุด set / สายเดี่ยว / แขนยาว / กางเกงยีนส์ / กระโปรง
+model Category {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  sortOrder Int      @default(0)
+  dresses   Dress[]
+  createdAt DateTime @default(now())
+}
+
+model Dress {
+  id          Int           @id @default(autoincrement())
+  code        String        @unique // รหัสชุด
+  name        String
+  categoryId  Int
+  category    Category      @relation(fields: [categoryId], references: [id])
+  size        String?
+  color       String?
+  description String?
+  imageUrl    String?
+  price1Day   Int // ราคาเช่า 1 วัน
+  price2Days  Int // ราคาเช่า 2 วัน
+  price3Days  Int // ราคาเช่า 3 วัน
+  deposit     Int           @default(0) // เงินมัดจำ
+  active      Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  items       BookingItem[]
+}
+
+/// status: BOOKED (จองแล้ว) | PICKED_UP (รับชุดแล้ว) | RETURNED (คืนแล้ว) | CANCELLED (ยกเลิก)
+model Booking {
+  id            Int           @id @default(autoincrement())
+  bookingNo     String        @unique
+  customerName  String
+  customerPhone String?
+  note          String?
+  pickupDate    DateTime // วันที่มารับ (เก็บเป็นเที่ยงคืน UTC ของวันนั้น)
+  returnDate    DateTime // วันที่คืน
+  rentalDays    Int
+  subtotal      Int
+  deposit       Int           @default(0)
+  discount      Int           @default(0)
+  total         Int
+  status        String        @default("BOOKED")
+  receivedById  Int // ผู้รับ order
+  receivedBy    Staff         @relation(fields: [receivedById], references: [id])
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  items         BookingItem[]
+  payments      Payment[]
+
+  @@index([pickupDate, returnDate])
+}
+
+model BookingItem {
+  id        Int     @id @default(autoincrement())
+  bookingId Int
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  dressId   Int
+  dress     Dress   @relation(fields: [dressId], references: [id])
+  price     Int
+
+  @@unique([bookingId, dressId])
+  @@index([dressId])
+}
+
+/// รายรับ: method CASH | TRANSFER
+/// type RENTAL (ค่าเช่า) | DEPOSIT (มัดจำ) | RENTAL_DEPOSIT (ค่าเช่า+มัดจำ) | OTHER | REFUND (คืนเงิน นับเป็นยอดติดลบ)
+model Payment {
+  id           Int      @id @default(autoincrement())
+  bookingId    Int?
+  booking      Booking? @relation(fields: [bookingId], references: [id])
+  amount       Int
+  method       String
+  type         String   @default("RENTAL")
+  slipUrl      String?
+  cashReceived Int? // เงินสด: รับเงินมาจากลูกค้าเท่าไหร่
+  change       Int? // เงินสด: ทอนไปเท่าไหร่ (= cashReceived - amount)
+  note         String?
+  receivedById Int // ผู้รับเงิน
+  receivedBy   Staff    @relation(fields: [receivedById], references: [id])
+  paidAt       DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  @@index([paidAt])
+}

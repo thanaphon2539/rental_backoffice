@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-thai), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: #f6f6f7;
+  color: #191919;
+}
+
+/* ช่องกรอกข้อมูลมาตรฐาน */
+@layer components {
+  .input {
+    @apply w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-100 disabled:bg-zinc-100;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-zinc-700;
+  }
+  .card {
+    @apply rounded-xl border border-zinc-200 bg-white p-4 shadow-sm;
+  }
+  .th {
+    @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500;
+  }
+  .td {
+    @apply px-3 py-2 align-top text-sm;
+  }
+}
